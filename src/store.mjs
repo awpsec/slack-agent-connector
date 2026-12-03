@@ -107,13 +107,15 @@ export class Store {
     });
   }
   ingest(payload) {
-    const event = normalizeEvent(payload, this.get('slack')?.identity);
+    const identity = this.get('slack')?.identity;
+    const event = normalizeEvent(payload, identity);
     if (!event || this.get('paused')) return 0;
+    const repliesToIdentity = event.is_reply && Boolean(event.parent_user_id) && event.parent_user_id === identity.user_id;
     return this.transaction(() => {
       let count = 0;
       for (const a of this.agents()) {
         const thread = event.is_reply && this.db.prepare('SELECT session_key FROM threads WHERE agent_id=? AND channel_id=? AND thread_ts=?').get(a.id,event.channel_id,event.thread_ts);
-        if (!matchesAgent(a, event, Boolean(thread))) continue;
+        if (!matchesAgent(a, event, Boolean(thread) || repliesToIdentity)) continue;
         const sessionKey = (a.session_scope === 'thread' && thread?.session_key) || this.conversationKey(a,event);
         const now = Date.now();
         count += Number(this.db.prepare(`INSERT OR IGNORE INTO jobs(id,agent_id,revision,message_key,event,created,updated,callback_token,session_key)

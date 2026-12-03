@@ -37,6 +37,7 @@ A command adapter starts the configured executable and arguments directly, witho
     "team_id": "T123",
     "channel_id": "C123",
     "sender_id": "U456",
+    "parent_user_id": "U123",
     "message_ts": "1793890000.000002",
     "thread_ts": "1793890000.000001",
     "is_reply": true,
@@ -84,6 +85,8 @@ Return HTTP 200, or the command's stdout response:
 `reply` is required for `slack.message`. A nonempty string is posted under the connected identity: at the top level when `slack.is_reply` is false, or to `slack.thread_ts` when true. Null or a whitespace-only string produces no Slack post. When `agent.acknowledge_silent` is true, the connector instead adds a thumbs-up reaction to `slack.message_ts`; otherwise it takes no Slack action. Replies are limited to 12000 characters. `session_id` is optional after a session has been bound. The bridge returns the result and the connector applies the Slack action.
 
 A reply under a top-level bot post can have a different `slack.thread_ts` from the thread timestamp embedded in its `agent.conversation_key`. The key names the conversation that produced the bot post; the Slack fields name the actual destination.
+
+`slack.parent_user_id` is the thread parent's Slack user ID when supplied by Slack, or an empty string on newly normalized events without it. **Mentions and replies** accepts replies under posts by the connected identity even when the connector has no record of that thread.
 
 ## Asynchronous reply
 

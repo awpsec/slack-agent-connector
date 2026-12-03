@@ -13,6 +13,31 @@ test('thread replies wake only the profile that participated in that thread',asy
   assert.equal(store.history().some(j=>j.agent_id===b),false);
 });
 
+test('unmentioned replies to posts by the connected identity wake without recorded participation',async t=>{
+  const {store}=await fixture(t);
+  const id=store.saveAgent(agentInput({session_scope:'thread',rules:[
+    {scope:'channel',channel_id:'C123',mode:'mentions_and_replies'},
+    {scope:'channel',channel_id:'C456',mode:'mentions'},
+    {scope:'channel',channel_id:'C789',mode:'off'}
+  ]}));
+  const reply={ts:'1000000000.000002',thread_ts:'1000000000.000001',text:'A follow-up without a mention'};
+  assert.equal(store.ingest(event({...reply,parent_user_id:'U789'})),0);
+  assert.equal(store.ingest(event(reply)),0);
+  assert.equal(store.ingest(event({...reply,parent_user_id:identity.user_id,thread_ts:reply.ts})),0);
+  assert.equal(store.ingest(event({...reply,parent_user_id:identity.user_id,user:identity.user_id})),0);
+  assert.equal(store.ingest(event({...reply,parent_user_id:identity.user_id,channel:'C456'})),0);
+  assert.equal(store.ingest(event({...reply,parent_user_id:identity.user_id,channel:'C789'})),0);
+  assert.equal(store.db.prepare('SELECT count(*) AS count FROM threads').get().count,0);
+
+  const payload=event({...reply,parent_user_id:identity.user_id});
+  assert.equal(store.ingest(payload),1);
+  const [job]=store.unfinished();
+  assert.equal(job.agent_id,id);
+  assert.equal(job.session_key,`thread:C123:${reply.thread_ts}`);
+  assert.equal(JSON.parse(job.event).parent_user_id,identity.user_id);
+  assert.equal(store.ingest(payload),0);
+});
+
 test('thread scope keeps context within a thread and isolates other threads',async t=>{
   const {store}=await fixture(t),slack=new FakeSlack(),seen=[];
   const id=store.saveAgent(agentInput({session_scope:'thread',rules:[{scope:'all_channels',mode:'all'}]}));

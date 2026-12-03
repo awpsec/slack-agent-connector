@@ -121,7 +121,7 @@ Changing channel instructions preserves session bindings. Changing the adapter o
 | Off | Never |
 | Every message | Each new human message |
 | Mentions only | A literal Slack mention of the connected identity |
-| Mentions and replies | A mention, a reply in a thread the teammate has answered in, or a reply under one of its channel posts |
+| Mentions and replies | A mention, a reply in a thread the teammate has answered in, or a reply under a post by the connected Slack identity, including posts sent outside the connector |
 
 A channel-specific rule overrides the workspace rule, including **Off**. DMs have a separate rule. Each rule can add channel instructions. To answer when relevant, choose **Every message** and instruct the harness to return `{"reply":null}` when a written reply isn't needed. Relevance is a model decision; a name written as plain text is not a literal Slack mention.
 

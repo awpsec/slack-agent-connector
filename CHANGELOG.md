@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Wake **Mentions and replies** for replies under posts by the connected Slack identity, including scheduled posts and posts sent outside the connector.
+
 ## 0.3.0
 
 - Reply in the channel for top-level messages and in the original thread for threaded messages.

@@ -86,6 +86,7 @@ export function normalizeEvent(payload, identity) {
   const direct = ['im', 'mpim'].includes(e.channel_type) || e.channel.startsWith('D');
   return { team_id: payload.team_id, channel_id: e.channel, sender_id: e.user,
     message_ts: e.ts, thread_ts: e.thread_ts || e.ts, is_reply: Boolean(e.thread_ts && e.thread_ts !== e.ts),
+    parent_user_id: typeof e.parent_user_id === 'string' ? e.parent_user_id : '',
     direct, mentioned: typeof e.text === 'string' && e.text.includes(`<@${identity.user_id}>`),
     text: typeof e.text === 'string' ? e.text.slice(0, 16000) : '',
     event_id: payload.event_id || '', key: `${payload.team_id}:${e.channel}:${e.ts}` };
