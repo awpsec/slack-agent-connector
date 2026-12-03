@@ -14,6 +14,7 @@ test('Slack read APIs receive pagination and thread parameters using supported f
   assert.equal(channels.next_cursor,'next-page');
   await slack.context('test-token',{is_reply:true,channel_id:'C123',thread_ts:'100.000001'});
   assert.equal(requests[1].fields.get('channel'),'C123');assert.equal(requests[1].fields.get('ts'),'100.000001');
-  await slack.post('test-token',{channel_id:'C123',thread_ts:'100.000001'},'Ready 🐺 & waiting.','delivery-id');
+  await slack.post('test-token',{channel_id:'C123',thread_ts:'100.000001',is_reply:true},'Ready 🐺 & waiting.','delivery-id');
   assert.equal(requests[2].fields.get('text'),'Ready 🐺 & waiting.');assert.equal(requests[2].fields.get('client_msg_id'),'delivery-id');
+  assert.equal(requests[2].fields.get('thread_ts'),'100.000001');
 });

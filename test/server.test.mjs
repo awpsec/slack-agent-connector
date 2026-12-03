@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { startServer } from '../src/server.mjs';
+import { Slack } from '../src/slack.mjs';
 import { FakeSlack, agentInput, event, secret, signed, eventually } from './helpers.mjs';
 
 async function appFixture(t, options = {}) {
@@ -117,4 +118,85 @@ test('public HTTPS settings links and bot/user manifests match the intended iden
   const bot=(await api('/api/manifest?identity=bot')).data,user=(await api('/api/manifest?identity=user')).data;
   assert.ok(bot.oauth_config.scopes.bot.includes('app_mentions:read'));assert.ok(bot.features.bot_user);
   assert.ok(user.oauth_config.scopes.user.includes('chat:write'));assert.equal(user.features,undefined);
+  assert.ok(bot.oauth_config.scopes.bot.includes('reactions:write'));
+  assert.ok(user.oauth_config.scopes.user.includes('reactions:write'));
+});
+
+test('signed channel messages get channel posts; a thread under the bot post resumes the original session',async t=>{
+  const seen=[],posts=[];
+  const slack = new Slack(async (url,{body}) => {
+    if(url.endsWith('/auth.test')) return Response.json({ok:true,team_id:'T123',user_id:'U123'});
+    if(url.endsWith('/conversations.replies')) return Response.json({ok:true,messages:[]});
+    assert.ok(url.endsWith('/chat.postMessage'));
+    posts.push(new URLSearchParams(body));
+    return Response.json({ok:true,ts:`1000000010.00000${posts.length}`});
+  });
+  const {app,api}=await appFixture(t,{slack,dispatchRun:async(_a,e)=>{
+    seen.push(e);
+    return {reply:'Response',session_id:e.agent.session_id || `session-${seen.length}`};
+  }});
+  const post=async overrides=>{
+    const raw=Buffer.from(JSON.stringify(event(overrides)));
+    const response=await fetch(app.state().webhook_url,{method:'POST',headers:signed(raw),body:raw});
+    assert.equal(response.status,200);
+    return (await response.json()).queued;
+  };
+  const policy=agentInput({session_scope:'thread'});
+  const {id}=(await api('/api/agents','PUT',policy)).data;
+  assert.equal(await post({type:'app_mention',ts:'1000000000.000001'}),1);
+  await eventually(()=>app.state().deliveries[0]?.status==='done');
+  assert.equal(posts[0].has('thread_ts'),false);
+  assert.equal(await post({ts:'1000000000.000002',thread_ts:'1000000010.000001',text:'Follow up under the bot reply'}),1);
+  await eventually(()=>posts.length===2);
+  assert.equal(posts[1].get('thread_ts'),'1000000010.000001');
+  assert.equal(seen[1].agent.session_id,'session-1');
+  assert.equal(seen[1].agent.conversation_key,seen[0].agent.conversation_key);
+  assert.equal(app.state().agents[0].session_count,1);
+
+  await api('/api/agents','PUT',{...policy,id,rules:[{scope:'all_channels',mode:'all'}]});
+  assert.equal(await post({ts:'1000000000.000003',text:'An ordinary channel message'}),1);
+  await eventually(()=>app.state().deliveries[0]?.status==='done' && posts.length===3);
+  assert.equal(posts[2].has('thread_ts'),false);
+  assert.equal(await post({ts:'1000000000.000004',thread_ts:'1000000000.000003',text:'An ordinary threaded message'}),1);
+  await eventually(()=>posts.length===4);
+  assert.equal(posts[3].get('thread_ts'),'1000000000.000003');
+});
+
+test('silent webhook callbacks react to the original message once, and opt-out stays quiet',async t=>{
+  let envelope,runs=0;const reactions=[];
+  const slack=new Slack(async(url,{body})=>{
+    if(url.endsWith('/auth.test')) return Response.json({ok:true,team_id:'T123',user_id:'U123'});
+    if(url.endsWith('/conversations.replies')) return Response.json({ok:true,messages:[]});
+    assert.ok(url.endsWith('/reactions.add'));reactions.push(Object.fromEntries(body));
+    return Response.json({ok:false,error:'already_reacted'});
+  });
+  const {app,api}=await appFixture(t,{slack,dispatchRun:async(_a,e)=>{envelope=e;runs++;return{pending:true};}});
+  const profile=agentInput();
+  const saved=(await api('/api/agents','PUT',profile)).data;
+  const post=async overrides=>{
+    const raw=Buffer.from(JSON.stringify(event(overrides)));
+    return (await fetch(app.state().webhook_url,{method:'POST',headers:signed(raw),body:raw})).json();
+  };
+  const complete=()=>fetch(envelope.callback.url,{method:'POST',headers:{Authorization:`Bearer ${envelope.callback.token}`},body:'{"reply":null}'});
+  const eventInput={ts:'1000000000.000002',thread_ts:'1000000000.000001'};
+  assert.equal((await post(eventInput)).queued,1);
+  await eventually(()=>app.state().deliveries[0]?.status==='waiting');
+  assert.equal(envelope.agent.acknowledge_silent,true);
+  assert.equal((await complete()).status,200);
+  await eventually(()=>app.state().deliveries[0]?.status==='done');
+  assert.deepEqual(reactions,[{channel:'C123',timestamp:eventInput.ts,name:'thumbsup'}]);
+  assert.equal(app.state().deliveries[0].reaction,'thumbsup');
+  assert.equal((await (await complete()).json()).duplicate,true);
+  assert.equal((await post(eventInput)).queued,0);
+  assert.equal((await post({ts:'1000000000.000003',thread_ts:eventInput.thread_ts,text:'No mention'})).queued,0);
+  assert.equal(reactions.length,1);assert.equal(runs,1);
+
+  await api('/api/agents','PUT',{...profile,id:saved.id,acknowledge_silent:false});
+  await api('/api/agents','PUT',{...profile,id:saved.id,instructions:'An edit from an older client'});
+  assert.equal((await post({ts:'1000000000.000004'})).queued,1);
+  await eventually(()=>runs===2 && app.state().deliveries[0]?.status==='waiting');
+  assert.equal(envelope.agent.acknowledge_silent,false);
+  assert.equal((await complete()).status,200);
+  await eventually(()=>app.state().deliveries[0]?.status==='skipped');
+  assert.equal(reactions.length,1);
 });

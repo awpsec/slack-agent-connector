@@ -22,7 +22,8 @@ A command adapter starts the configured executable and arguments directly, witho
     "name": "Sandor",
     "session_id": "the-harness-session-or-thread-id",
     "session_scope": "thread",
-    "conversation_key": "thread:C123:1793890000.000001"
+    "conversation_key": "thread:C123:1793890000.000001",
+    "acknowledge_silent": true
   },
   "identity": {
     "team_id": "T123",
@@ -80,7 +81,9 @@ Return HTTP 200, or the command's stdout response:
 { "reply": "On it. I'll check the existing issue tracker.", "session_id": "same-persistent-session" }
 ```
 
-`reply` is required for `slack.message`. A string is posted in the original Slack thread under the connected identity. Null or a whitespace-only string produces no Slack post. Replies are limited to 12000 characters. `session_id` is optional after a session has been bound. Do not send a Slack message independently: the connector posts the returned reply.
+`reply` is required for `slack.message`. A nonempty string is posted under the connected identity: at the top level when `slack.is_reply` is false, or to `slack.thread_ts` when true. Null or a whitespace-only string produces no Slack post. When `agent.acknowledge_silent` is true, the connector instead adds a thumbs-up reaction to `slack.message_ts`; otherwise it takes no Slack action. Replies are limited to 12000 characters. `session_id` is optional after a session has been bound. The bridge returns the result and the connector applies the Slack action.
+
+A reply under a top-level bot post can have a different `slack.thread_ts` from the thread timestamp embedded in its `agent.conversation_key`. The key names the conversation that produced the bot post; the Slack fields name the actual destination.
 
 ## Asynchronous reply
 
@@ -122,6 +125,6 @@ The receiver exposes an authenticated management API. Obtain its owner token fro
 | `POST /api/deliveries/{id}/dismiss` | Settings control | Dismiss failed/uncertain work and release its queue |
 | `POST /api/shutdown` | CLI `stop` | Gracefully stop the receiver; optional `{"only_if_idle":true}` rejects pending work |
 
-`slack_assignment_save` replaces the profile's rules and configuration, while omitted `session_id` preserves its current fixed binding when the adapter is unchanged. To clear it explicitly, send `session_id: ""` and `reset_session: true`. A no-op save preserves pending deliveries. Material changes cancel them; changing adapter or scope clears automatic session mappings. A changed adapter also clears an inherited fixed ID unless a nonempty target is explicitly supplied. Resetting/replacing a fixed session clears its old thread participation. Switching Slack identities clears all bindings and pauses profiles, including after disconnecting an older installation. `GET /api/state` includes each profile's `session_count` and its latest 100 automatic bindings in `sessions`. Its `deliveries` includes the newest 60 records and up to 60 of the oldest unresolved failures, ordered newest first.
+`slack_assignment_save` replaces the profile's rules and configuration, while omitted `session_id` preserves its current fixed binding when the adapter is unchanged. To clear it explicitly, send `session_id: ""` and `reset_session: true`. The optional `acknowledge_silent` boolean defaults to true and is preserved when omitted on an edit. A no-op save preserves pending deliveries. Material changes cancel them; changing adapter or scope clears automatic session mappings. A changed adapter also clears an inherited fixed ID unless a nonempty target is explicitly supplied. Resetting/replacing a fixed session clears its old thread participation. Switching Slack identities clears all bindings and pauses profiles, including after disconnecting an older installation. `GET /api/state` includes each profile's `session_count` and its latest 100 automatic bindings in `sessions`. Its `deliveries` includes the newest 60 records and up to 60 of the oldest unresolved failures, ordered newest first. A delivery with `reaction: "thumbsup"` used a silent acknowledgment; `done` means success and `skipped` with an error means it could not be added.
 
 Secrets are set only through the authenticated connection/settings API. Returned profiles omit Slack credentials and harness bearer tokens. Slack posts, public hosting, and harness session APIs are not fabricated by the MCP bridge.

@@ -121,11 +121,17 @@ Changing channel instructions preserves session bindings. Changing the adapter o
 | Off | Never |
 | Every message | Each new human message |
 | Mentions only | A literal Slack mention of the connected identity |
-| Mentions and replies | A mention, or a reply in a thread this teammate profile has participated in |
+| Mentions and replies | A mention, a reply in a thread the teammate has answered in, or a reply under one of its channel posts |
 
-A channel-specific rule overrides the workspace rule, including **Off**. DMs have a separate rule. Each rule can add channel instructions. To answer when relevant, choose **Every message**, add that instruction, and have the harness return `{"reply":null}` when it should stay silent. Relevance is a model decision; a name written as plain text is not a literal Slack mention.
+A channel-specific rule overrides the workspace rule, including **Off**. DMs have a separate rule. Each rule can add channel instructions. To answer when relevant, choose **Every message** and instruct the harness to return `{"reply":null}` when a written reply isn't needed. Relevance is a model decision; a name written as plain text is not a literal Slack mention.
 
-Other bots, self-authored messages, edits, and deletions do not wake sessions. Replies are posted in the originating thread. Available thread context is included; a scope or rate-limit failure while fetching context does not block delivery of the original event.
+Written replies follow the incoming message: a top-level message gets a top-level reply in the channel or DM; a message inside a thread gets a reply in that thread. With per-thread sessions, a follow-up thread started under the teammate's channel reply continues the session that produced that reply.
+
+By default, a processed message that gets no written reply receives a 👍 on that exact message. Turn off **Acknowledge messages without a written reply** in its profile for complete silence. Unmatched messages, messages in an **Off** channel, other bots, self-authored messages, edits, and deletions do not trigger replies or reactions.
+
+Thumbs-up acknowledgments require Slack's [`reactions:write` scope](https://docs.slack.dev/reference/methods/reactions.add/). It is included in new bot and user manifests. For an existing installation, add it under the token's scope type in **OAuth & Permissions**, reinstall the Slack app, and refresh the saved token if Slack issued a new one. A missing scope shows in Delivery activity and does not block written replies.
+
+Available thread context is included; a scope or rate-limit failure while fetching context does not block delivery of the original event.
 
 ## Plug in any harness
 
@@ -135,7 +141,7 @@ See [the harness contract](docs/harness-contract.md) for the complete event, res
 2. Create/continue the requested session in its own environment, using its own connectors.
 3. Return `session_id` when creating a session and `reply` for a Slack response, or accept the job and call back later.
 
-For a synchronous HTTP bridge, reply with HTTP 200 and `{"reply":"On it.","session_id":"your-session-id"}`. Return `{"reply":null}` to stay silent. For asynchronous jobs return HTTP 202, then complete the delivery using its scoped callback URL/token. Command bridges read one JSON object from stdin and write one reply object to stdout; logs belong on stderr.
+For a synchronous HTTP bridge, reply with HTTP 200 and `{"reply":"On it.","session_id":"your-session-id"}`. Return `{"reply":null}` to skip the written reply and let the profile's acknowledgment setting apply. For asynchronous jobs return HTTP 202, then complete the delivery using its scoped callback URL/token. Command bridges read one JSON object from stdin and write one reply object to stdout; logs belong on stderr.
 
 The JSON interface is harness-independent. Native session creation, resumption, and connector access still require that harness to expose an execution interface or a bridge.
 

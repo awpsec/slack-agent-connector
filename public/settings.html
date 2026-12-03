@@ -37,7 +37,9 @@
             <label>Teammate instructions<textarea id="instructions" rows="4" maxlength="16000" placeholder="You are Sandor. Help the team with questions in your area. Reply when addressed or when you can contribute; otherwise stay silent."></textarea></label>
             <div class="section-title"><div><h3>Channel behavior</h3><p class="hint">A channel rule overrides the workspace rule. Off always stays quiet.</p></div><button id="add-rule" type="button" class="small">Add rule</button></div>
             <div id="rules"></div><datalist id="channels"></datalist><button id="load-channels" type="button" class="text-button">Load Slack channels</button>
-            <p class="hint">Every message wakes the session. Use channel instructions such as “Only reply when this concerns you” to let it decide whether to answer. Replies are followed in threads this connector has joined.</p>
+            <p class="hint">Replies go to the channel for channel messages and stay in the thread for thread messages. Use channel instructions to let the teammate decide when a written reply is useful.</p>
+            <label class="toggle"><input id="acknowledge-silent" type="checkbox" checked aria-describedby="acknowledge-hint"> Acknowledge messages without a written reply</label>
+            <p id="acknowledge-hint" class="hint">Adds a 👍 to the message after the teammate reads it. Turn this off if you want the teammate to stay completely quiet when it has nothing to say.</p>
             <div class="actions"><button id="save-profile" type="submit">Save profile</button><button id="start-session" type="button" class="secondary" hidden>Create session now</button><button id="delete-profile" type="button" class="danger" hidden>Remove profile</button></div>
           </form></div>
         </div>

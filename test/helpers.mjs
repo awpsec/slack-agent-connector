@@ -35,8 +35,13 @@ export async function eventually(fn, timeout = 4000) {
 }
 export class FakeSlack {
   posts = [];
+  reactions = [];
   async identity() { return identity; }
   async context() { return []; }
   async channels(_token, cursor) { return { channels: [{ id: cursor ? 'C456' : 'C123', name: cursor ? 'general' : 'engineering', is_member: true }], next_cursor: cursor ? '' : 'page2' }; }
-  async post(token, event, text, id) { this.posts.push({ token, event, text, id }); return { ok: true, ts: '1000000001.000001' }; }
+  async post(token, event, text, id) {
+    const ts = '1000000001.' + String(this.posts.length + 1).padStart(6,'0');
+    this.posts.push({ token, event, text, id, ts }); return { ok: true, ts };
+  }
+  async react(token, event, name) { this.reactions.push({token,event,name}); }
 }

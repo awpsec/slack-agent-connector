@@ -188,7 +188,7 @@ export async function startServer({ directory, host = '127.0.0.1', port = 4037, 
           const requested = url.searchParams.get('identity'), identity = store.get('slack')?.identity;
           requireValue(!requested || ['bot','user'].includes(requested), 'Choose a bot or user manifest.');
           const user = requested ? requested === 'user' : identity ? !identity.bot_id : false;
-          const scopes = ['channels:read','groups:read','im:read','mpim:read','channels:history','groups:history','im:history','mpim:history','chat:write'];
+          const scopes = ['channels:read','groups:read','im:read','mpim:read','channels:history','groups:history','im:history','mpim:history','chat:write','reactions:write'];
           return send(res, 200, { display_information: { name: 'Slack Agent Connector' },
             ...(!user ? { features: { bot_user: { display_name: 'Slack teammate', always_online: false } } } : {}),
             oauth_config: { scopes: { [user ? 'user' : 'bot']: [...scopes, ...(!user ? ['app_mentions:read'] : [])] } },

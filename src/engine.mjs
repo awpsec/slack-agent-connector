@@ -49,7 +49,7 @@ export class Engine {
       const context = creating ? [] : await this.slack.context(connection.token, event);
       if (!this.store.current(job) || signal.aborted) return;
       const channelInstructions = creating ? '' : ruleFor(agent, event)?.instructions;
-      const envelope = { version: '1', type: creating ? 'session.create' : 'slack.message', delivery_id: job.id, agent: { id: agent.id, name: agent.name, session_id: targetSession, session_scope: agent.session_scope || 'profile', conversation_key: job.session_key },
+      const envelope = { version: '1', type: creating ? 'session.create' : 'slack.message', delivery_id: job.id, agent: { id: agent.id, name: agent.name, session_id: targetSession, session_scope: agent.session_scope || 'profile', conversation_key: job.session_key, acknowledge_silent: agent.acknowledge_silent ?? true },
         identity: connection.identity, instructions: agent.instructions + (channelInstructions ? `\n\nChannel instructions:\n${channelInstructions}` : ''), slack: creating ? null : event, context,
         callback: { url: `${this.callbackBase()}/api/deliveries/${job.id}/complete`, token: job.callback_token, expires_in_seconds: 1800 } };
       const result = await this.dispatchRun(agent.adapter, envelope, { signal });
@@ -87,28 +87,51 @@ export class Engine {
     requireValue(current.callback_expires_at >= Date.now(), 'The delivery callback expired.');
     requireValue(!current.target_session || !result.session_id || result.session_id === current.target_session, 'The harness returned a different session ID while resuming. The existing context binding was preserved.');
     requireValue(current.session_key === 'profile' || result.session_id || current.target_session, 'Return a session ID so this conversation can keep its context.');
+    const agent = this.store.agent(job.agent_id);
+    const reaction = !creating && !result.reply && agent.acknowledge_silent !== false ? 'thumbsup' : null;
     this.store.transaction(() => {
       if (result.session_id) {
-        const agent = this.store.agent(job.agent_id);
         this.store.bindSession(agent,current.session_key,result.session_id);
         const active = this.active.get(job.id);
         if (active) active.keys = [...new Set([...active.keys,...this.store.jobKeys(current,agent)])];
       }
-      this.store.updateJob(job.id, { status: creating ? 'done' : result.reply ? 'reply_ready' : 'skipped', reply: result.reply, response_session: result.session_id || current.target_session, error: '', next_at: 0 });
+      this.store.updateJob(job.id, { status: creating ? 'done' : (result.reply || reaction) ? 'reply_ready' : 'skipped', reply: result.reply, reaction, response_session: result.session_id || current.target_session, error: '', next_at: 0 });
     });
     return { duplicate: false };
   }
   async send(job) {
     if (!this.store.current(job) || this.store.job(job.id).status !== 'reply_ready') return;
+    const event = JSON.parse(job.event), { token } = this.store.get('slack');
+    if (job.reaction) return this.sendReaction(job, token, event);
     this.store.updateJob(job.id, { status: 'sending' });
     try {
-      const event = JSON.parse(job.event);
-      await this.slack.post(this.store.get('slack').token, event, job.reply, job.id);
-      if (this.store.policyCurrent(job)) this.store.participate(job.agent_id,event.channel_id,event.thread_ts);
-      this.store.updateJob(job.id, { status: 'done', error: '' });
+      const posted = await this.slack.post(token, event, job.reply, job.id);
+      // A channel post can itself become a thread root. Keep replies beneath
+      // that post bound to the conversation that produced it.
+      const root = event.is_reply ? event.thread_ts : posted?.ts;
+      this.store.transaction(() => {
+        if (root && this.store.policyCurrent(job)) this.store.participate(job.agent_id,event.channel_id,root,job.session_key);
+        this.store.updateJob(job.id, { status: 'done', error: '' });
+      });
     } catch (error) {
       this.store.updateJob(job.id, { status: error.uncertain ? 'uncertain' : error.retryAfter ? 'reply_ready' : 'send_failed',
         error: error.message, next_at: Date.now() + (error.retryAfter || 30) * 1000 });
+    }
+  }
+  async sendReaction(job, token, event) {
+    const attempts = job.reaction_attempts + 1;
+    this.store.updateJob(job.id, { status: 'sending', reaction_attempts: attempts });
+    try {
+      await this.slack.react(token, event, job.reaction);
+      this.store.updateJob(job.id, { status: 'done', error: '' });
+    } catch (error) {
+      const retry = attempts < 3 && (error.retryAfter || error.uncertain) && this.store.policyCurrent(job);
+      const message = error.code === 'missing_scope'
+        ? 'Add reactions:write in Slack app settings and reinstall the app to enable acknowledgments.'
+        : error.message;
+      // A failed acknowledgment should not block later written replies.
+      this.store.updateJob(job.id, { status: retry ? 'reply_ready' : 'skipped', error: message,
+        next_at: retry ? Date.now() + (error.retryAfter || 2 ** attempts) * 1000 : 0 });
     }
   }
   async stop() {

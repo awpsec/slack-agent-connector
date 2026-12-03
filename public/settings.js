@@ -80,6 +80,7 @@ function addRule(value = { scope: 'channel', channel_id: '', mode: 'mentions_and
 function editProfile(agent = null) {
   selected = agent?.id || null; loadedRevision=agent?.revision; dirty = false; sessionEdited=false; $('profile-heading').textContent = agent ? agent.name : 'Create a teammate';
   $('profile-name').value = agent?.name || ''; $('enabled').checked = agent?.enabled ?? true; $('instructions').value = agent?.instructions || '';
+  $('acknowledge-silent').checked = agent?.acknowledge_silent ?? true;
   $('adapter-type').value = agent?.adapter.type || 'webhook'; $('harness-url').value = agent?.adapter.url || '';
   $('harness-token').value = ''; $('harness-token').placeholder = agent?.adapter.has_token ? 'Saved for this URL · leave blank to keep' : 'Optional bearer token';
   $('harness-cwd').value = agent?.adapter.cwd || ''; $('harness-command').value = agent?.adapter.command || ''; $('harness-args').value = JSON.stringify(agent?.adapter.args || []);
@@ -96,7 +97,7 @@ function readProfile() {
     channel_id: el.querySelector('.rule-scope').value === 'channel' ? el.querySelector('.rule-channel').value.trim() : '',
     mode: el.querySelector('.rule-mode').value, instructions: el.querySelector('.channel-instructions').value }));
   const binding = !selected || sessionEdited ? {session_id:$('session-scope').value === 'profile' ? $('session-id').value.trim() : '',reset_session:sessionEdited && !$('session-id').value.trim()} : {};
-  return { ...(selected ? { id: selected } : {}), name: $('profile-name').value, enabled: $('enabled').checked, instructions: $('instructions').value, ...binding, session_scope: $('session-scope').value, adapter, rules };
+  return { ...(selected ? { id: selected } : {}), name: $('profile-name').value, enabled: $('enabled').checked, instructions: $('instructions').value, acknowledge_silent: $('acknowledge-silent').checked, ...binding, session_scope: $('session-scope').value, adapter, rules };
 }
 function renderDeliveries() {
   const target = $('deliveries'); target.replaceChildren();
@@ -106,7 +107,8 @@ function renderDeliveries() {
   const tbody = node('tbody');
   for (const job of state.deliveries) {
     const row = node('tr'); row.append(node('td',state.agents.find(a => a.id === job.agent_id)?.name || 'Removed profile'));
-    const status = node('td',job.status.replaceAll('_',' ')); if (job.session_key && job.session_key !== 'profile') status.append(node('small',job.session_key)); if (job.error) status.append(node('small',job.error)); row.append(status);
+    const reactionStatus = { done: 'Acknowledged', skipped: 'Acknowledgment failed', reply_ready: 'Acknowledgment queued', sending: 'Adding reaction' };
+    const status = node('td',(job.reaction && reactionStatus[job.status]) || job.status.replaceAll('_',' ')); if (job.session_key && job.session_key !== 'profile') status.append(node('small',job.session_key)); if (job.error) status.append(node('small',job.error)); row.append(status);
     row.append(node('td',new Date(job.created).toLocaleString())); const controls = node('td');
     if (['failed','send_failed','uncertain'].includes(job.status)) {
       const retry = node('button',job.status === 'uncertain' ? 'Checked Slack · retry' : 'Retry','small'); retry.type = 'button';

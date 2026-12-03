@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- Reply in the channel for top-level messages and in the original thread for threaded messages.
+- Continue the same session when someone starts a thread under a bot's channel reply.
+- React with a thumbs-up when a processed message needs no written reply. Disable this per profile for complete silence.
+- Include `reactions:write` in Slack manifests and show missing permission in Delivery activity without blocking written replies.
+
 ## 0.2.1
 
 - Remember an older installation's identity across disconnect before linking another account.

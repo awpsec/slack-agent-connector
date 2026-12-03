@@ -1,14 +1,16 @@
 # Validation
 
-Last checked: 2026-11-12. These results describe this checkout's checks, not a guarantee that every harness or Slack installation is configured correctly. Credentials, runtime databases, session IDs, and private Slack messages are excluded from the repository.
+Last checked: 2026-12-03. These results describe this checkout's checks, not a guarantee that every harness or Slack installation is configured correctly. Credentials, runtime databases, session IDs, and private Slack messages are excluded from the repository.
 
 ## Automated checks
 
-All 64 tests and `npm run check` passed for v0.2.1. `npm test` runs offline. Slack API responses and native model output are fixtures. No automated test sends real Slack messages or starts a model.
+All 68 tests and `npm run check` passed for v0.3.0. `npm test` runs offline. Slack API responses and native model output are fixtures. No automated test sends real Slack messages or starts a model.
 
 Coverage includes signed HTTP ingestion and URL verification; mention/channel/DM rules; self/bot filtering; durable deduplication; an actual stdio MCP client; native extension schemas; installer configuration preservation; fixed and scoped session binding; distinct thread/channel contexts; account changes; no-op edits; migration from v0.1; ordered retries; callback races, expiry and duplicate results; cancellation; rate limits; uncertain sends; and interrupted-worker recovery.
 
 Five new regression cases first reproduced failures in v0.2.0, then passed with the fixes: disconnecting an older account before replacing it, inheriting a fixed ID after a harness change, old thread participation after a session reset, older failures disappearing from activity, and forwarding a saved bearer credential to a changed webhook destination.
+
+The v0.3.0 checks send signed mention and ordinary message events through an actual HTTP receiver, with Slack's API stubbed to inspect the outgoing form fields. They verify top-level channel replies, threaded replies, context reuse under a bot's new channel post, silent acknowledgments on the exact message, deduplication, and the effect of disabling acknowledgments. Separate tests confirm interrupted or rate-limited reactions retry without another harness run and missing Slack permission does not block a later reply.
 
 A command-bridge integration check launches actual child processes with disk-backed test memory, restarts the receiver/worker, and checks two isolated conversation contexts. The worker also calls a real local HTTP fixture service. This verifies process and persistence plumbing, not model reasoning or external connector authentication.
 
@@ -19,6 +21,7 @@ A command-bridge integration check launches actual child processes with disk-bac
 | Existing Slack connection posts and reads a dedicated private test thread | Passed |
 | Fresh public GitHub checkout installs dependencies and begins generic MCP setup | Passed; one-time login, repeat installation, graceful stop, and restart also checked |
 | 2026-11-12 fresh v0.2.1 install and idle upgrade from a real v0.2.0 receiver | Passed; upgrade replaced the receiver process while preserving its port, owner credentials, profile, and fixed context binding |
+| Idle upgrade from v0.2.1 to v0.3.0 | Passed; same port, existing profile, saved context, and earlier thread participation retained |
 | Two new native Codex sessions retain different random markers on independent resume | Passed |
 | Native Claude Code creates a persistent session and recalls a random marker on resume | Passed; session ID retained |
 | 2026-11-12 Claude Code 2.1.323 recall check | Passed with an ordinary fictional-story fact and the same session ID. Two artificial random-marker probes returned an upstream model safety refusal on recall; those were recorded as failed probes |
@@ -30,6 +33,8 @@ A command-bridge integration check launches actual child processes with disk-bac
 | Actual pi 0.73.1 and omp 18.20.0 CLIs, including Bun 1.4.4 for omp | Passed with a local streamed provider fixture: real package installation, extension discovery, a native `slack_status` tool call, creation/resume, distinct sessions, and preserved original transcript after another session runs |
 | Settings at desktop and narrow mobile widths | Passed; no overflow or console errors in the tested flow |
 | Settings preserves scoped bindings on instruction edits and reflects account/profile changes | Passed with a fixture identity |
+| v0.3.0 acknowledgment settings and activity | Passed in a browser with a fixture receiver; enabled by default, saved opt-out survived reload, and no overflow at desktop and mobile widths |
+| v0.3.0 live thumbs-up smoke check | Passed: added and read back a thumbs-up on a private test message via the existing Slack connection. The deployed bot's automatic path was not used |
 | Public HTTPS tunnel reaches the real receiver health endpoint | Passed |
 | Slack Events API automatically wakes a model session and receives its reply | Pending dedicated Slack test-app authorization |
 | Live external model execution/authentication in pi and omp | Not verified; the installed CLIs used a local provider fixture for protocol, tool, and transcript checks |

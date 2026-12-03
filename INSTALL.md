@@ -54,6 +54,8 @@ Use the user's requested channels, wake behavior, teammate instructions, and ses
 
 Choose `session_scope` to match the requested context: `profile` shares one session, `channel` separates channels/DMs, and `thread` separates Slack threads. Channel/thread scope leaves `session_id` empty and creates bindings on the first matching message. When editing an existing profile, omit `session_id` to preserve its current binding. Clear a bound profile session only when a fresh session was requested, by sending both `session_id: ""` and `reset_session: true`.
 
+Written replies follow the message's location. Silent acknowledgments use a thumbs-up by default; set `acknowledge_silent: false` if the profile should take no Slack action on null replies. Existing Slack apps need the `reactions:write` scope and a reinstall to enable acknowledgments. This scope is already in the generated bot and user manifests.
+
 ## 5. Verify the result
 
 Verify the installed registration and that `/api/state` on the local receiver responds using the local owner credentials. Do not print or copy those credentials into the conversation. Native pi/omp tools use the same management API as MCP, plus `slack_current_session` to inspect their current session ID.

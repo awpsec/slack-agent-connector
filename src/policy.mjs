@@ -19,11 +19,12 @@ export function validateUrl(value, { publicOnly = false } = {}) {
 }
 export function validateAgent(input, previous) {
   requireValue(input && typeof input === 'object' && !Array.isArray(input), 'Provide an assignment.');
-  const allowed = ['id', 'name', 'enabled', 'instructions', 'session_id', 'session_scope', 'reset_session', 'adapter', 'rules'];
+  const allowed = ['id', 'name', 'enabled', 'instructions', 'session_id', 'session_scope', 'reset_session', 'acknowledge_silent', 'adapter', 'rules'];
   requireValue(Object.keys(input).every(k => allowed.includes(k)), 'Unknown assignment field.');
   requireValue(typeof input.name === 'string' && input.name.trim() && input.name.length <= 80, 'Give the assignment a short name.');
   requireValue(typeof input.instructions === 'string' && input.instructions.length <= 16000, 'Instructions must be at most 16000 characters.');
   requireValue(typeof input.enabled === 'boolean', 'Set enabled to true or false.');
+  requireValue(input.acknowledge_silent === undefined || typeof input.acknowledge_silent === 'boolean', 'Set acknowledge_silent to true or false.');
   requireValue(input.reset_session === undefined || typeof input.reset_session === 'boolean', 'Set reset_session to true only to clear an existing profile session.');
   requireValue(typeof input.session_id === 'string' && input.session_id.length <= 200 && !/[\r\n\0]/.test(input.session_id), 'Use a valid session ID.');
   requireValue(!input.session_id.startsWith('-'), 'Session IDs cannot begin with a dash.');
@@ -69,7 +70,8 @@ export function validateAgent(input, previous) {
     }
   }
   return { id: previous?.id ?? randomUUID(), name: input.name.trim(), enabled: input.enabled,
-    instructions: input.instructions, session_id: input.session_id, session_scope: sessionScope, adapter, rules, revision: randomUUID() };
+    instructions: input.instructions, session_id: input.session_id, session_scope: sessionScope,
+    acknowledge_silent: input.acknowledge_silent ?? previous?.acknowledge_silent ?? true, adapter, rules, revision: randomUUID() };
 }
 export function normalizeEvent(payload, identity) {
   if (!identity || payload.type !== 'event_callback' || payload.team_id !== identity.team_id) return null;
